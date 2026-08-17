@@ -16,7 +16,7 @@ const state = {
   isListening: false,
   isProcessing: false,
   recognitionActive: false,
-  history: JSON.parse(localStorage.getItem('copilot_history') || '[]'),
+  history: [],
   currentFileName: localStorage.getItem('copilot_file_name') || '',
   accumulatedTranscript: '',
   qaDatabase: [],
@@ -27,6 +27,7 @@ const state = {
 let recognition = null;
 let speechRestartTimeout = null;
 let questionDebounceTimeout = null;
+let autoClearTimeout = null;
 
 // DOM Elements
 const elements = {
@@ -642,6 +643,9 @@ async function processQuestion(question) {
 
       // Add to history
       saveSessionHistory(question, answerText);
+
+      // Auto-clear screen after 15 seconds of inactivity
+      startAutoClearTimer();
     } catch (error) {
       console.error("Local matching failed: ", error);
       elements.answerContent.innerHTML = `<span class="text-error">Matching Error: ${error.message}</span>`;
@@ -893,18 +897,73 @@ function speakTextIfEnabled(text) {
   window.speechSynthesis.speak(utterance);
 }
 
+// Active screen display auto-clear timer
+function startAutoClearTimer() {
+  if (autoClearTimeout) {
+    clearTimeout(autoClearTimeout);
+  }
+  
+  // Set opacity transition styles in JS dynamically
+  elements.speechTranscript.style.transition = 'opacity 1s ease';
+  elements.answerContent.style.transition = 'opacity 1s ease';
+  
+  // Reset active opacity before counting down
+  elements.speechTranscript.style.opacity = '1.0';
+  elements.answerContent.style.opacity = '1.0';
+
+  autoClearTimeout = setTimeout(() => {
+    // Phase 1: Fade out elements visually
+    elements.speechTranscript.style.opacity = '0';
+    elements.answerContent.style.opacity = '0';
+    elements.answerPanel.classList.remove('active-glow');
+
+    // Phase 2: Clear content strings and re-enable placeholders
+    setTimeout(() => {
+      elements.speechTranscript.classList.add('hidden');
+      elements.speechTranscript.textContent = '';
+      elements.transcriptPlaceholder.classList.remove('hidden');
+
+      elements.answerContent.classList.add('hidden');
+      elements.answerContent.textContent = '';
+      elements.answerPlaceholder.classList.remove('hidden');
+      
+      // Reset opacity styles for future transactions
+      elements.speechTranscript.style.opacity = '1.0';
+      elements.answerContent.style.opacity = '1.0';
+    }, 1000);
+  }, 15000); // 15 seconds visibility limit
+}
+
 // History panel rendering
-// History lists
+// History lists (Transient in-memory feed with auto-expiry)
 function saveSessionHistory(question, answer) {
-  const item = { question, answer, timestamp: new Date().toLocaleTimeString() };
+  const itemId = 'hist-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+  const item = { id: itemId, question, answer, timestamp: new Date().toLocaleTimeString() };
   state.history.unshift(item);
   
   if (state.history.length > 50) {
     state.history.pop();
   }
   
-  localStorage.setItem('copilot_history', JSON.stringify(state.history));
   renderHistory();
+
+  // Auto-remove this specific item from the history panel after 30 seconds
+  setTimeout(() => {
+    const itemEl = document.getElementById(itemId);
+    if (itemEl) {
+      itemEl.style.transition = 'all 0.5s ease';
+      itemEl.style.opacity = '0';
+      itemEl.style.maxHeight = '0px';
+      itemEl.style.padding = '0px';
+      itemEl.style.margin = '0px';
+      itemEl.style.border = 'none';
+    }
+    
+    setTimeout(() => {
+      state.history = state.history.filter(h => h.id !== itemId);
+      renderHistory();
+    }, 500);
+  }, 30000); // 30 seconds lifetime in sidebar
 }
 
 function renderHistory() {
@@ -917,9 +976,11 @@ function renderHistory() {
   elements.historyPlaceholder.classList.add('hidden');
   elements.historyList.querySelectorAll('.history-item').forEach(el => el.remove());
 
-  state.history.forEach((item, index) => {
+  state.history.forEach((item) => {
     const div = document.createElement('div');
     div.className = 'history-item';
+    div.id = item.id;
+    div.style.overflow = 'hidden';
     div.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: center;">
         <span class="badge-role">${item.timestamp}</span>
