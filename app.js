@@ -38,6 +38,7 @@ const elements = {
   fileName: document.getElementById('fileName'),
   resumeText: document.getElementById('resumeText'),
   btnSaveConfig: document.getElementById('btnSaveConfig'),
+  btnClearConfig: document.getElementById('btnClearConfig'),
   dbStatus: document.getElementById('dbStatus'),
   
   setupCard: document.getElementById('setupCard'),
@@ -187,6 +188,24 @@ function setupEventListeners() {
 
   // Save Configuration Click
   elements.btnSaveConfig.addEventListener('click', saveConfiguration);
+
+  // Clear Configuration Click (Wipes custom data/files and reverts to defaults)
+  if (elements.btnClearConfig) {
+    elements.btnClearConfig.addEventListener('click', () => {
+      elements.resumeText.value = '';
+      elements.fileName.textContent = '';
+      state.resumeText = '';
+      state.currentFileName = '';
+      
+      localStorage.removeItem('copilot_custom_qa');
+      localStorage.removeItem('copilot_file_name');
+      
+      loadDefaultQA();
+      renderQASuggestions();
+      
+      alert("Custom resume data and file uploads have been cleared. Reverted to default preloaded interview database!");
+    });
+  }
 
   // Reconfigure button
   elements.btnEditConfig.addEventListener('click', showSetup);
