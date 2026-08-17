@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Copilot - Real-Time Interview Assistant</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- PDF.js CDN for client-side PDF parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="logo-section">
+      <div class="logo-icon">C</div>
+      <h1>Interview Copilot</h1>
+      <span class="badge">Real-Time</span>
+    </div>
+    <div class="header-right">
+      <div class="status-text hidden" id="headerStatus">
+        Mode: <span id="currentModeLabel" class="text-success">Technical</span>
+      </div>
+      <button class="button-secondary" id="btnToggleHistory" title="Toggle Session Feed" aria-label="Toggle Session Feed">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 8v4l3 3"/>
+          <circle cx="12" cy="12" r="10"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <div class="container-left">
+      <!-- SETUP PANEL -->
+      <section class="card" id="setupCard">
+        <div class="card-header">
+          <h2 class="card-title">Local Q&A Indexer</h2>
+          <span class="status-text" id="dbStatus">Loading questions...</span>
+        </div>
+        <div class="setup-grid">
+          <div class="form-group">
+            <label>Interview Track Selection</label>
+            <div class="role-selector" id="roleSelector">
+              <div class="role-option selected" data-role="Technical">Technical Interview</div>
+              <div class="role-option" data-role="HR/Sales">Sales / HR / Behavioral</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Speech Input Accent / Language</label>
+            <select id="accentSelector" style="width: 100%; padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid var(--panel-border); background: rgba(15, 23, 42, 0.6); color: var(--text-primary); font-size: 0.85rem; min-height: 38px;">
+              <option value="en-IN" selected>English (India) - High Accuracy</option>
+              <option value="en-US">English (United States)</option>
+              <option value="en-GB">English (United Kingdom)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Q&A Study Material (PDF or Text Questions List)</label>
+            <div class="file-drop-zone" id="dropZone">
+              <input type="file" id="fileInput" accept=".pdf,.txt" style="display: none;">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-color); margin-bottom: 0.5rem;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <p>Drag and drop Q&A file here, or <strong>browse files</strong></p>
+              <p style="font-size: 0.75rem; color: var(--text-muted);">Supports PDF or TXT Q&A guides</p>
+              <div class="file-name" id="fileName"></div>
+            </div>
+            
+            <textarea id="resumeText" placeholder="...or paste your Q&A text details directly here (e.g., Q: Question? A: Answer)"></textarea>
+          </div>
+
+          <button class="button-primary" id="btnSaveConfig">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            Initialize Q&A Matching Database
+          </button>
+        </div>
+      </section>
+
+      <!-- LIVE DASHBOARD (Hidden initially) -->
+      <section class="card hidden" id="dashboardCard">
+        <div class="card-header">
+          <h2 class="card-title">Live Interview Board</h2>
+          <div class="status-indicator-container">
+            <div class="status-label">
+              <div class="pulse-dot" id="statusPulse"></div>
+              <span id="listeningStatusText" style="font-size: 0.85rem; font-weight: 500;">Ready</span>
+            </div>
+            <div class="waveform" id="waveform">
+              <div class="waveform-bar"></div>
+              <div class="waveform-bar"></div>
+              <div class="waveform-bar"></div>
+              <div class="waveform-bar"></div>
+              <div class="waveform-bar"></div>
+              <div class="waveform-bar"></div>
+              <div class="waveform-bar"></div>
+              <div class="waveform-bar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <!-- Voice transcript box -->
+          <div class="form-group">
+            <div class="transcript-label">Listening Transcript (Speech Input)</div>
+            <div class="transcript-card" id="transcriptCard">
+              <span class="transcript-placeholder" id="transcriptPlaceholder">Start listening and ask/receive questions...</span>
+              <span id="speechTranscript" class="hidden"></span>
+            </div>
+          </div>
+
+          <!-- Answer copilot panel -->
+          <div class="answer-panel" id="answerPanel">
+            <div class="answer-label" id="answerLabel">AI Confidence Answer</div>
+            <div class="answer-placeholder" id="answerPlaceholder">Answers will appear here automatically as you ask questions.</div>
+            <div class="answer-content hidden" id="answerContent"></div>
+          </div>
+
+          <!-- Actions -->
+          <div class="controls-row">
+            <button class="button-mic" id="btnMic">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="micIcon"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+              <span id="micBtnText">Start Listening Mode</span>
+            </button>
+            <button class="button-secondary" id="btnVoiceReadout" title="Toggle Answer Audio Readout" aria-label="Toggle Answer Audio Readout">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="voiceIcon"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            </button>
+            <button class="button-secondary" id="btnEditConfig" title="Reconfigure settings">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- HISTORY SIDEBAR -->
+    <div class="drawer-overlay" id="drawerOverlay">
+      <div class="container-right" id="sidebarContainer">
+        <section class="card" id="historyCard">
+          <div class="card-header">
+            <h2 class="card-title">Session Feed</h2>
+            <div class="history-header-actions" style="display: flex; gap: 0.5rem; align-items: center;">
+              <button class="button-secondary" id="btnClearHistory" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; border-radius: 6px;">Clear</button>
+              <button class="button-secondary mobile-only" id="btnCloseHistory" style="padding: 0.35rem 0.6rem; font-size: 0.75rem; border-radius: 6px;" title="Close drawer" aria-label="Close drawer">✕</button>
+            </div>
+          </div>
+          <div class="history-list" id="historyList">
+            <!-- Populated dynamically -->
+            <div class="guide-text" id="historyPlaceholder">
+              Session history is currently empty. Ask questions during live mode to populate this list.
+            </div>
+          </div>
+        </section>
+        
+        <section class="card" style="flex: 1; display: flex; flex-direction: column;">
+          <div class="card-header" style="margin-bottom: 0.75rem;">
+            <h2 class="card-title">Indexed Q&A Bank</h2>
+          </div>
+          <input type="text" id="searchQA" placeholder="Search loaded questions..." style="width: 100%; margin-bottom: 1rem; padding: 0.5rem 0.75rem; font-size: 0.85rem; min-height: 38px;">
+          <div class="qa-suggestions-list" id="qaSuggestionsList" style="flex: 1; overflow-y: auto; max-height: 300px; display: flex; flex-direction: column; gap: 0.5rem;">
+            <!-- Populated dynamically -->
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="questions_technical.js"></script>
+  <script src="questions_sales.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
